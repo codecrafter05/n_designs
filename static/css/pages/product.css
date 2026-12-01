@@ -49,7 +49,7 @@
   width:100%;height:46px;padding:0 14px;border:1px solid var(--line);background:var(--white);
   font:inherit;font-size:15px;color:var(--ink);appearance:auto;
 }
-.fit-select:disabled{color:var(--ink-45);}
+.fit-select:disabled,.fit-select.is-empty{color:var(--ink-45);}
 
 .custom-size{margin-top:14px;display:grid;gap:12px;max-width:420px;}
 .custom-size[hidden]{display:none;}

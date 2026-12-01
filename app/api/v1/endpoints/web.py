@@ -41,9 +41,11 @@ from app.core.orders import (
     prepare_checkout,
 )
 from app.core.pricing import is_on_sale as _is_on_sale, payable as _payable
+from app.core.sizes import CHESTS, LENGTHS, offer_variant, sellable_variants
 from app.core.site_content import (
     about_strip_images,
     about_values,
+    contact_page,
     get_legal_page,
     get_site_settings,
     hero_slides,
@@ -209,7 +211,7 @@ def _active_products(db: Session, limit: int | None = None) -> list[Product]:
 
 
 def _product_card(product: Product, index: int = 0) -> dict:
-    variants = [variant for color in product.colors for variant in color.variants]
+    variants = sellable_variants(product)
     payables = [_payable(variant) for variant in variants]
     regulars = [Decimal(str(variant.price)) for variant in variants]
     on_sale = any(_is_on_sale(variant) for variant in variants)
@@ -246,6 +248,7 @@ def _sale_products(db: Session, *, limit: int | None = None, random: bool = Fals
     on_sale = exists().where(
         ProductColor.product_id == Product.id,
         ProductVariant.product_color_id == ProductColor.id,
+        ProductVariant.size == "standard",
         ProductVariant.compare_at_price.isnot(None),
         ProductVariant.compare_at_price < ProductVariant.price,
     )
@@ -262,12 +265,7 @@ def _sale_products(db: Session, *, limit: int | None = None, random: bool = Fals
 def _sale_card(product: Product, index: int = 0) -> dict:
     """Card prices use the deepest sale: lowest compare_at_price and that variant's regular price."""
     card = _product_card(product, index)
-    sale_variants = [
-        variant
-        for color in product.colors
-        for variant in color.variants
-        if _is_on_sale(variant)
-    ]
+    sale_variants = [variant for variant in sellable_variants(product) if _is_on_sale(variant)]
     if not sale_variants:
         return card
     best = min(sale_variants, key=lambda variant: Decimal(str(variant.compare_at_price)))
@@ -278,40 +276,34 @@ def _sale_card(product: Product, index: int = 0) -> dict:
     return card
 
 
-def _split_fit(size: str) -> tuple[str, str]:
-    parts = (size or "").split(" · ", 1)
-    if len(parts) == 2 and parts[0].endswith('"'):
-        return parts[0], parts[1]
-    return "", size or ""
-
-
 def _pdp_payload(product: Product) -> str:
     colors = []
     for color in product.colors:
-        variants = []
-        for variant in color.variants:
+        variant = offer_variant(color)
+        offer = None
+        if variant is not None:
             on_sale = _is_on_sale(variant)
-            length, body = _split_fit(variant.size)
-            variants.append(
-                {
-                    "id": variant.id,
-                    "size": variant.size,
-                    "length": length,
-                    "body": body,
-                    "stock": variant.stock_quantity,
-                    "current_label": _fmt_bhd(_payable(variant)),
-                    "was_label": _fmt_bhd(variant.price) if on_sale else None,
-                }
-            )
+            offer = {
+                "id": variant.id,
+                "stock": variant.stock_quantity,
+                "current_label": _fmt_bhd(_payable(variant)),
+                "was_label": _fmt_bhd(variant.price) if on_sale else None,
+            }
         colors.append(
             {
                 "id": color.id,
                 "name": color.color_name,
                 "hex": color.color_hex or "#2b2b2f",
-                "variants": variants,
+                "offer": offer,
             }
         )
-    return json.dumps({"colors": colors})
+    return json.dumps(
+        {
+            "lengths": [f'{value}"' for value in LENGTHS],
+            "chests": list(CHESTS),
+            "colors": colors,
+        }
+    )
 
 
 def storefront_context(request: Request, *, nav_variant: str = "solid", **extra):
@@ -481,6 +473,16 @@ def storefront_about(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/contact", response_class=HTMLResponse, include_in_schema=False)
+def storefront_contact(request: Request, db: Session = Depends(get_db)):
+    return _storefront_page(
+        request,
+        "storefront/contact.html",
+        db=db,
+        contact=contact_page(db),
+    )
+
+
 @router.get("/sale", response_class=HTMLResponse, include_in_schema=False)
 def storefront_sale(request: Request, db: Session = Depends(get_db)):
     products = _sale_products(db)
@@ -607,7 +609,11 @@ def storefront_product(request: Request, slug: str, db: Session = Depends(get_db
             customer_measurements_payload(customer)
         ),
         whatsapp_url=ask_url,
-        available=any(color.variants for color in product.colors),
+        available=any(
+            (offer := offer_variant(color)) is not None
+            and (offer.stock_quantity is None or offer.stock_quantity > 0)
+            for color in product.colors
+        ),
     )
 
 
@@ -1155,7 +1161,10 @@ def storefront_order_confirmation(
     )
     if order is None:
         raise HTTPException(status_code=404, detail="Not Found")
-    if order.customer_id is not None:
+    owner = order.customer
+    # A guest checkout still stores a customer row, but with no password.
+    # That order page is the thank-you page — don't send them to log in.
+    if owner is not None and owner.hashed_password:
         viewer = get_current_customer(request, db)
         if viewer is None:
             return RedirectResponse(

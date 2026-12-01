@@ -24,6 +24,9 @@ class SiteSettings(Base):
     about_body: Mapped[str | None] = mapped_column(Text, nullable=True)
     about_quote: Mapped[str | None] = mapped_column(Text, nullable=True)
     about_cite: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    contact_heading: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    contact_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    contact_image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),
@@ -72,6 +75,21 @@ class LegalPage(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+
+class ContactLink(Base):
+    """One way to reach the studio, shown on the Contact page."""
+
+    __tablename__ = "contact_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    label: Mapped[str] = mapped_column(String(80), nullable=False)
+    value: Mapped[str] = mapped_column(String(500), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
 

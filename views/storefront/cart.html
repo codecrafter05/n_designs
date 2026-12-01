@@ -16,7 +16,7 @@
   <div class="cart-layout" id="cartLayout">
     <div id="cartLines">
       {% for line in cart_lines %}
-      <div class="cart-item" data-item-id="{{ line.id }}" data-stock="{{ line.stock }}">
+      <div class="cart-item" data-item-id="{{ line.id }}" data-stock="{% if line.stock is not none %}{{ line.stock }}{% endif %}">
         <a href="/product/{{ line.slug }}">
           {% if line.thumb %}
           <img class="ph" src="{{ line.thumb }}" alt="">
@@ -63,7 +63,6 @@
       </div>
       <div class="summary-row total"><span>Total</span><span id="cartTotal">{{ cart_payable_label }}</span></div>
       <a href="/checkout" class="btn btn-primary btn-block" style="margin-top:22px;">Checkout</a>
-      <a href="{{ whatsapp_url }}" class="btn btn-ghost btn-block" style="margin-top:10px;" target="_blank">Order via WhatsApp</a>
     </aside>
   </div>
   {% else %}
@@ -117,7 +116,9 @@
     var row = e.target.closest('.cart-item');
     if (!row) return;
     var id = parseInt(row.getAttribute('data-item-id'), 10);
-    var stock = parseInt(row.getAttribute('data-stock'), 10);
+    var stockRaw = row.getAttribute('data-stock');
+    var stock = parseInt(stockRaw, 10);
+    if (!stockRaw || isNaN(stock)) stock = null;
     var qtyEl = row.querySelector('[data-qty-value]');
     var qty = parseInt(qtyEl.textContent, 10) || 1;
 
@@ -153,9 +154,9 @@
     if (!stepBtn) return;
     var next = qty + parseInt(stepBtn.getAttribute('data-qty'), 10);
     if (next < 1) return;
-    if (next > stock) {
+    if (stock !== null && next > stock) {
       if (window.showStorefrontToast) {
-        window.showStorefrontToast('Only ' + stock + ' left in this size.');
+        window.showStorefrontToast('Only ' + stock + ' left in this color.');
       }
       return;
     }

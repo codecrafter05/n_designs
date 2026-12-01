@@ -19,10 +19,13 @@ def size_label(
 ) -> str:
     if stored_label:
         return stored_label
-    if is_custom:
-        length = (custom_length or "").strip()
-        chest = (custom_chest or "").strip()
+    length = (custom_length or "").strip()
+    chest = (custom_chest or "").strip()
+    if is_custom and (length or chest):
         return f'Custom — Length {length}" / Chest {chest}"'
+    if length and chest:
+        shown = length if length.endswith('"') else f'{length}"'
+        return f"{shown} / {chest}"
     return (variant_size or "").strip()
 
 

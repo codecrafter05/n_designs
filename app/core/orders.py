@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.discounts import discount_amount, is_usable
 from app.core.email import send_order_emails
 from app.core.measurements import save_customer_measurement, size_label
+from app.core.sizes import tracks_stock
 from app.core.pricing import payable as _payable
 from app.core.security import hash_password
 from app.core.shipping import (
@@ -156,11 +157,20 @@ def cart_problems(cart) -> list[str]:
         name = product.name if product else "An item"
         detail = ""
         if variant and variant.color:
-            detail = f" ({variant.color.color_name} · {variant.size})"
+            label = size_label(
+                is_custom=bool(getattr(item, "is_custom", False)),
+                custom_length=getattr(item, "custom_length", None),
+                custom_chest=getattr(item, "custom_chest", None),
+                variant_size=variant.size,
+            )
+            detail = f" ({variant.color.color_name}"
+            if label and label != "standard":
+                detail += f" · {label}"
+            detail += ")"
         if product is None or not product.is_active:
             problems.append(f"{name}{detail} is no longer available.")
             continue
-        if variant.stock_quantity < item.quantity:
+        if tracks_stock(variant.stock_quantity) and variant.stock_quantity < item.quantity:
             problems.append(
                 f"{name}{detail} only has {variant.stock_quantity} left — "
                 f"you have {item.quantity} in your bag."
@@ -417,11 +427,14 @@ def _stock_problems_for_lines(
         name = product.name if product else line.name
         detail = ""
         if variant and variant.color:
-            detail = f" ({variant.color.color_name} · {variant.size})"
+            detail = f" ({variant.color.color_name}"
+            if line.size and line.size != "standard":
+                detail += f" · {line.size}"
+            detail += ")"
         if product is None or not product.is_active:
             problems.append(f"{name}{detail} is no longer available.")
             continue
-        if variant.stock_quantity < line.quantity:
+        if tracks_stock(variant.stock_quantity) and variant.stock_quantity < line.quantity:
             problems.append(
                 f"{name}{detail} only has {variant.stock_quantity} left — "
                 f"you have {line.quantity} in your bag."
@@ -663,7 +676,8 @@ def finalize_order(
                 size_label=line.size,
             )
         )
-        variant.stock_quantity = variant.stock_quantity - line.quantity
+        if tracks_stock(variant.stock_quantity):
+            variant.stock_quantity = variant.stock_quantity - line.quantity
         if (
             customer is not None
             and line.is_custom

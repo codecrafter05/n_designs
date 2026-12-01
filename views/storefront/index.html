@@ -27,12 +27,10 @@
   <div class="wrap">
     <div class="section-head">
       <div>
-        <h2 class="section-title section-title--lg">Shop by Category</h2>
+        <h2 class="section-title">Shop by Category</h2>
       </div>
       <a href="/categories" class="text-link">View all →</a>
     </div>
-  </div>
-  <div class="wrap">
     <div class="cat-grid">
       {% set tones = ['a', 'b', 'c', 'd'] %}
       {% for category in top_categories %}
@@ -98,21 +96,9 @@
         <h2 class="section-title">Best Sellers</h2>
       </div>
     </div>
-  </div>
-  <div class="wrap">
-    <div class="edit-grid">
+    <div class="prod-grid">
       {% for card in featured_pieces %}
-      <a href="/product/{{ card.slug }}" class="edit-card{% if loop.first and featured_pieces|length > 1 %} tall{% endif %}">
-        {% if card.thumb %}
-        <img class="ph" src="{{ card.thumb }}" alt="">
-        {% else %}
-        <div class="ph tone-{{ card.tone }}"></div>
-        {% endif %}
-        <div class="edit-card-label">
-          <div class="k">{{ card.subcategory or card.tag }}</div>
-          <div class="t">{{ card.name }}</div>
-        </div>
-      </a>
+      {% include "storefront/components/product_card.html" %}
       {% endfor %}
     </div>
   </div>

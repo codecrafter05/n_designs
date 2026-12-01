@@ -12,9 +12,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.database import get_db
+from app.core.sizes import STANDARD_SIZE, offer_variant, sellable_variants
 from app.core.slugs import unique_slug
 from app.core.uploads import delete_image, save_image
+from app.models.cart import CartItem
 from app.models.category import Category
+from app.models.order import OrderItem
 from app.models.product import Product, ProductColor, ProductImage, ProductVariant
 
 router = APIRouter(tags=["admin-products"])
@@ -125,7 +128,7 @@ def _parse_inventory(raw: str) -> list[dict]:
         raise ValueError("Inventory data is invalid.") from exc
     colors = payload.get("colors") if isinstance(payload, dict) else None
     if not isinstance(colors, list) or not colors:
-        raise ValueError("Add at least one color with a size.")
+        raise ValueError("Add at least one color.")
 
     parsed = []
     for color in colors:
@@ -139,37 +142,38 @@ def _parse_inventory(raw: str) -> list[dict]:
             raise ValueError("Color swatch must be a hex value like #2b2b2f.")
         variants_raw = color.get("variants")
         if not isinstance(variants_raw, list) or not variants_raw:
-            raise ValueError(f"“{name}” needs at least one size.")
-        variants = []
-        seen_sizes: set[str] = set()
-        for row in variants_raw:
-            if not isinstance(row, dict):
-                raise ValueError("Inventory data is invalid.")
-            size = str(row.get("size") or "").strip()
-            if not size:
-                raise ValueError(f"Every size under “{name}” needs a label.")
-            size_key = size.lower()
-            if size_key in seen_sizes:
-                raise ValueError(f"“{name}” has a duplicate size “{size}”.")
-            seen_sizes.add(size_key)
+            raise ValueError(f"“{name}” needs a price.")
+        row = variants_raw[0]
+        if not isinstance(row, dict):
+            raise ValueError("Inventory data is invalid.")
+        raw_stock = row.get("stock_quantity")
+        if raw_stock is None or str(raw_stock).strip() == "":
+            stock = None
+        else:
             try:
-                stock = int(row.get("stock_quantity") or 0)
+                stock = int(raw_stock)
             except (TypeError, ValueError) as exc:
                 raise ValueError("Quantity must be a whole number.") from exc
             if stock < 0:
                 raise ValueError("Quantity cannot be negative.")
+        try:
             price = _money(row.get("price"))
+        except ValueError as exc:
+            raise ValueError(f"Price for “{name}” must be greater than zero.") from exc
+        try:
             compare = _optional_compare(row.get("compare_at_price"), price)
-            variant_id = row.get("id")
-            variants.append(
-                {
-                    "id": int(variant_id) if variant_id else None,
-                    "size": size,
-                    "stock_quantity": stock,
-                    "price": price,
-                    "compare_at_price": compare,
-                }
-            )
+        except ValueError as exc:
+            raise ValueError(f"Discount for “{name}” must be lower than the price.") from exc
+        variant_id = row.get("id")
+        variants = [
+            {
+                "id": int(variant_id) if variant_id else None,
+                "size": STANDARD_SIZE,
+                "stock_quantity": stock,
+                "price": price,
+                "compare_at_price": compare,
+            }
+        ]
         color_id = color.get("id")
         parsed.append(
             {
@@ -207,6 +211,7 @@ def _inventory_dump(product: Product | None) -> str:
         return json.dumps({"colors": []})
     colors = []
     for color in product.colors:
+        variant = offer_variant(color)
         colors.append(
             {
                 "id": color.id,
@@ -215,7 +220,7 @@ def _inventory_dump(product: Product | None) -> str:
                 "variants": [
                     {
                         "id": variant.id,
-                        "size": variant.size,
+                        "size": STANDARD_SIZE,
                         "stock_quantity": variant.stock_quantity,
                         "price": str(variant.price),
                         "compare_at_price": (
@@ -224,8 +229,9 @@ def _inventory_dump(product: Product | None) -> str:
                             else ""
                         ),
                     }
-                    for variant in color.variants
-                ],
+                ]
+                if variant is not None
+                else [],
             }
         )
     return json.dumps({"colors": colors})
@@ -236,6 +242,21 @@ def _gallery_dump(product: Product | None) -> str:
         return "[]"
     return json.dumps(
         [{"id": image.id, "url": image.image_url} for image in product.images]
+    )
+
+
+def _variant_in_use(db: Session, variant_id: int) -> bool:
+    if (
+        db.query(OrderItem.id)
+        .filter(OrderItem.product_variant_id == variant_id)
+        .first()
+    ):
+        return True
+    return (
+        db.query(CartItem.id)
+        .filter(CartItem.product_variant_id == variant_id)
+        .first()
+        is not None
     )
 
 
@@ -263,25 +284,35 @@ def _sync_inventory(db: Session, product: Product, colors_data: list[dict]) -> D
             color.color_name = row["color_name"]
             color.color_hex = row["color_hex"]
 
-        incoming_variant_ids = {item["id"] for item in row["variants"] if item["id"]}
-        for variant in list(color.variants):
-            if variant.id not in incoming_variant_ids:
-                db.delete(variant)
+        item = row["variants"][0]
+        keep = next(
+            (variant for variant in color.variants if variant.size == STANDARD_SIZE),
+            None,
+        )
+        if keep is None and item["id"]:
+            keep = next(
+                (variant for variant in color.variants if variant.id == item["id"]),
+                None,
+            )
+        if keep is None and color.variants:
+            keep = color.variants[0]
+        if keep is None:
+            keep = ProductVariant(product_color_id=color.id)
+            db.add(keep)
+            db.flush()
+        keep.size = STANDARD_SIZE
+        keep.stock_quantity = item["stock_quantity"]
+        keep.price = item["price"]
+        keep.compare_at_price = item["compare_at_price"]
+        if min_price is None or item["price"] < min_price:
+            min_price = item["price"]
         db.flush()
-        db.expire(color, ["variants"])
-
-        variant_by_id = {variant.id: variant for variant in color.variants}
-        for item in row["variants"]:
-            variant = variant_by_id.get(item["id"]) if item["id"] else None
-            if variant is None:
-                variant = ProductVariant(product_color_id=color.id)
-                db.add(variant)
-            variant.size = item["size"]
-            variant.stock_quantity = item["stock_quantity"]
-            variant.price = item["price"]
-            variant.compare_at_price = item["compare_at_price"]
-            if min_price is None or item["price"] < min_price:
-                min_price = item["price"]
+        for variant in list(color.variants):
+            if variant.id == keep.id:
+                continue
+            if _variant_in_use(db, variant.id):
+                continue
+            db.delete(variant)
     return min_price or Decimal("0.000")
 
 
@@ -345,7 +376,7 @@ def _form_context(
 
 
 def _summarize(product: Product) -> dict:
-    variants = [variant for color in product.colors for variant in color.variants]
+    variants = sellable_variants(product)
     price_label = f"{Decimal(str(variants[0].price)):.3f}" if variants else "—"
     category = product.category
     parent = category.parent if category else None
@@ -366,7 +397,11 @@ def _summarize(product: Product) -> dict:
         "thumb": thumb,
         "category_label": category_label,
         "price_label": price_label,
-        "stock": sum(variant.stock_quantity for variant in variants),
+        "stock": (
+            "—"
+            if not variants or all(variant.stock_quantity is None for variant in variants)
+            else sum(variant.stock_quantity or 0 for variant in variants)
+        ),
         "on_sale": on_sale,
     }
 

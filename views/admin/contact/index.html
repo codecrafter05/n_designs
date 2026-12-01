@@ -1,0 +1,161 @@
+{% extends "admin/base.html" %}
+
+{% block title %}By N Designs — Contact{% endblock %}
+
+{% block content %}
+  <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
+    <div class="breadcrumb-title">Contact</div>
+  </div>
+
+  <form id="contact-form" method="post" action="/admin/contact" enctype="multipart/form-data">
+    <input type="hidden" name="contact_clear_image" id="contact_clear_image" value="0">
+
+    <div class="card rounded-4 mb-3">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-1">Contact page</h4>
+        <p class="text-muted mb-4">Shown at <a href="/contact" target="_blank" rel="noopener">/contact</a>. The menu link opens this page.</p>
+
+        <div class="mb-4">
+          <label class="form-label" for="contact_image">Image</label>
+          <div id="contact-preview-wrap" class="mb-2"{% if not settings or not settings.contact_image_url %} hidden{% endif %}>
+            <img id="contact-preview" src="{{ settings.contact_image_url if settings and settings.contact_image_url else '' }}" alt="" class="img-preview">
+            <div class="mt-2">
+              <button type="button" class="btn btn-sm btn-admin-danger" id="contact-remove">Remove image</button>
+            </div>
+          </div>
+          <input class="form-control" type="file" id="contact_image" name="contact_image"
+                 accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="contact_heading">Heading</label>
+          <input class="form-control" type="text" id="contact_heading" name="contact_heading" maxlength="255"
+                 value="{{ settings.contact_heading if settings and settings.contact_heading else '' }}">
+        </div>
+        <div class="mb-0">
+          <label class="form-label" for="contact_body">Text</label>
+          <textarea class="form-control" id="contact_body" name="contact_body" rows="5">{{ settings.contact_body if settings and settings.contact_body else '' }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-4 mb-3">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h5 class="mb-0">Channels</h5>
+          <button type="button" class="btn btn-admin-primary" id="add-link">Add channel</button>
+        </div>
+        <p class="text-muted mb-4">Phone and WhatsApp take a number. Email takes an address. Instagram takes a link or @handle. Other links need a full https address.</p>
+        <div id="contact-links" class="d-flex flex-column gap-3">
+          {% for link in links %}
+          <div class="card rounded-4 shadow-none border contact-link-row">
+            <div class="card-body p-3">
+              <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                  <label class="form-label">Type</label>
+                  <select class="form-select" name="link_kind">
+                    {% for kind in kinds %}
+                    <option value="{{ kind.id }}" {% if link.kind == kind.id %}selected{% endif %}>{{ kind.label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label">Name</label>
+                  <input class="form-control" type="text" name="link_label" maxlength="80" value="{{ link.label }}">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label">Details</label>
+                  <input class="form-control" type="text" name="link_value" maxlength="500" value="{{ link.value }}">
+                </div>
+                <div class="col-md-2">
+                  <button type="button" class="btn btn-sm btn-admin-danger w-100 contact-link-remove">Remove</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+      <button type="submit" class="btn btn-admin-primary">Save changes</button>
+    </div>
+  </form>
+
+  <template id="contact-link-template">
+    <div class="card rounded-4 shadow-none border contact-link-row">
+      <div class="card-body p-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label">Type</label>
+            <select class="form-select" name="link_kind">
+              {% for kind in kinds %}
+              <option value="{{ kind.id }}">{{ kind.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Name</label>
+            <input class="form-control" type="text" name="link_label" maxlength="80" value="">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Details</label>
+            <input class="form-control" type="text" name="link_value" maxlength="500" value="">
+          </div>
+          <div class="col-md-2">
+            <button type="button" class="btn btn-sm btn-admin-danger w-100 contact-link-remove">Remove</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var list = document.getElementById('contact-links');
+  var add = document.getElementById('add-link');
+  var template = document.getElementById('contact-link-template');
+  var fileInput = document.getElementById('contact_image');
+  var previewWrap = document.getElementById('contact-preview-wrap');
+  var preview = document.getElementById('contact-preview');
+  var removeImage = document.getElementById('contact-remove');
+  var clearFlag = document.getElementById('contact_clear_image');
+
+  function bindRow(row) {
+    var button = row.querySelector('.contact-link-remove');
+    if (!button) return;
+    button.addEventListener('click', function () { row.remove(); });
+  }
+
+  list.querySelectorAll('.contact-link-row').forEach(bindRow);
+
+  add.addEventListener('click', function () {
+    var row = template.content.firstElementChild.cloneNode(true);
+    bindRow(row);
+    list.appendChild(row);
+    row.querySelector('[name="link_value"]').focus();
+  });
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      preview.src = URL.createObjectURL(file);
+      previewWrap.hidden = false;
+      clearFlag.value = '0';
+    });
+  }
+  if (removeImage) {
+    removeImage.addEventListener('click', function () {
+      previewWrap.hidden = true;
+      preview.removeAttribute('src');
+      fileInput.value = '';
+      clearFlag.value = '1';
+    });
+  }
+})();
+</script>
+{% endblock %}

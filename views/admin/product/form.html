@@ -81,7 +81,7 @@
           <h5 class="mb-0">Inventory</h5>
           <button type="button" class="btn btn-admin-primary" id="add-color">Add Color</button>
         </div>
-        <p class="form-text mt-0 mb-3">The customer picks length first, then body size. Leave length empty for pieces that only have a body size, such as One Size. Price is the regular price. Discount is optional — fill it with a lower price to put that row on sale, leave it empty otherwise.</p>
+        <p class="form-text mt-0 mb-3">Each color has one price. Length (48"–64") and chest size (S–XXXXXL) are fixed on the product page, and Custom stays available. Quantity is optional — leave it empty for made to order. Discount is optional: a lower price puts that color on sale.</p>
         <div id="inventory" class="d-flex flex-column gap-3"></div>
       </div>
     </div>
@@ -204,52 +204,32 @@
     return 'warn';
   }
 
-  var LENGTHS = ['48"', '50"', '52"', '54"', '56"', '58"', '60"', '62"'];
-  var BODY_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', 'One Size'];
-
-  function splitFit(size) {
-    var parts = (size || '').split(' · ');
-    if (parts.length === 2 && /"$/.test(parts[0])) {
-      return { length: parts[0], body: parts[1] };
-    }
-    return { length: '', body: size || '' };
-  }
-
-  function optionList(values, selected, placeholder) {
-    var html = '<option value="">' + placeholder + '</option>';
-    var seen = {};
-    values.forEach(function (value) {
-      seen[value] = true;
-      html += '<option value="' + escapeHtml(value) + '"' + (value === selected ? ' selected' : '') + '>' + escapeHtml(value) + '</option>';
-    });
-    if (selected && !seen[selected]) {
-      html += '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(selected) + '</option>';
-    }
-    return html;
-  }
-
-  function variantRow(data) {
+  function colorGroup(data) {
     data = data || {};
-    var fit = splitFit(data.size || '');
-    var price = data.price || '';
-    var compare = data.compare_at_price || '';
+    var offer = (data.variants && data.variants[0]) || {};
+    var hex = data.color_hex || '#2b2b2f';
+    var price = offer.price || '';
+    var compare = offer.compare_at_price || '';
+    var qty = offer.stock_quantity;
+    var qtyValue = qty === null || qty === undefined || qty === '' ? '' : qty;
     var state = saleState(price, compare);
-    var row = el(
-      '<div class="card rounded-4 shadow-none border prod-variant-row">' +
-        '<div class="card-body py-3">' +
-          (data.id ? '<input type="hidden" class="v-id" value="' + data.id + '">' : '') +
+    var group = el(
+      '<div class="card rounded-4 shadow-none border prod-color-group">' +
+        '<div class="card-body">' +
+          (data.id ? '<input type="hidden" class="c-id" value="' + data.id + '">' : '') +
+          (offer.id ? '<input type="hidden" class="v-id" value="' + offer.id + '">' : '') +
           '<div class="row g-3 align-items-end">' +
-            '<div class="col-md-2">' +
-              '<label class="form-label">Length</label>' +
-              '<select class="form-select v-length">' + optionList(LENGTHS, fit.length, 'Length') + '</select>' +
+            '<div class="col-md-3">' +
+              '<label class="form-label">Color name</label>' +
+              '<input class="form-control c-name" type="text" placeholder="Color name" value="' + escapeHtml(data.color_name || '') + '">' +
             '</div>' +
-            '<div class="col-md-2">' +
-              '<label class="form-label">Body size</label>' +
-              '<select class="form-select v-body">' + optionList(BODY_SIZES, fit.body, 'Size') + '</select>' +
+            '<div class="col-auto">' +
+              '<label class="form-label">Swatch</label>' +
+              '<input class="form-control form-control-color c-hex" type="color" value="' + escapeHtml(hex) + '" title="Swatch">' +
             '</div>' +
             '<div class="col-md-2">' +
               '<label class="form-label">Qty</label>' +
-              '<input class="form-control v-qty" type="number" min="0" step="1" value="' + escapeHtml(data.stock_quantity != null ? data.stock_quantity : 0) + '">' +
+              '<input class="form-control v-qty" type="number" min="0" step="1" placeholder="Optional — made to order" value="' + escapeHtml(qtyValue) + '">' +
             '</div>' +
             '<div class="col-md-2">' +
               '<label class="form-label">Price</label>' +
@@ -265,57 +245,21 @@
               '</span>' +
             '</div>' +
             '<div class="col-md-auto ms-md-auto">' +
-              '<button type="button" class="btn btn-sm btn-admin-danger v-remove">Remove</button>' +
+              '<button type="button" class="btn btn-sm btn-admin-danger c-remove">Remove color</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
       '</div>'
     );
     function refreshChip() {
-      var chip = row.querySelector('.prod-sale-chip');
-      var next = saleState(row.querySelector('.v-price').value, row.querySelector('.v-compare').value);
+      var chip = group.querySelector('.prod-sale-chip');
+      var next = saleState(group.querySelector('.v-price').value, group.querySelector('.v-compare').value);
       chip.classList.toggle('is-on', next === 'sale');
       chip.classList.toggle('is-warn', next === 'warn');
       chip.textContent = next === 'sale' ? 'On sale' : next === 'warn' ? 'Must be lower' : '';
     }
-    row.querySelector('.v-price').addEventListener('input', refreshChip);
-    row.querySelector('.v-compare').addEventListener('input', refreshChip);
-    row.querySelector('.v-remove').addEventListener('click', function () { row.remove(); });
-    return row;
-  }
-
-  function colorGroup(data) {
-    data = data || {};
-    var hex = data.color_hex || '#2b2b2f';
-    var group = el(
-      '<div class="card rounded-4 shadow-none border prod-color-group">' +
-        '<div class="card-body">' +
-          (data.id ? '<input type="hidden" class="c-id" value="' + data.id + '">' : '') +
-          '<div class="row g-3 align-items-end mb-3">' +
-            '<div class="col-md-6">' +
-              '<label class="form-label">Color name</label>' +
-              '<input class="form-control c-name" type="text" placeholder="Color name" value="' + escapeHtml(data.color_name || '') + '">' +
-            '</div>' +
-            '<div class="col-auto">' +
-              '<label class="form-label">Swatch</label>' +
-              '<input class="form-control form-control-color c-hex" type="color" value="' + escapeHtml(hex) + '" title="Swatch">' +
-            '</div>' +
-            '<div class="col-md-auto ms-md-auto d-flex gap-2">' +
-              '<button type="button" class="btn btn-sm btn-admin-secondary c-add-size">Add Size</button>' +
-              '<button type="button" class="btn btn-sm btn-admin-danger c-remove">Remove color</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="prod-variant-list d-flex flex-column gap-3"></div>' +
-        '</div>' +
-      '</div>'
-    );
-    var list = group.querySelector('.prod-variant-list');
-    (data.variants && data.variants.length ? data.variants : [{}]).forEach(function (row) {
-      list.appendChild(variantRow(row));
-    });
-    group.querySelector('.c-add-size').addEventListener('click', function () {
-      list.appendChild(variantRow({}));
-    });
+    group.querySelector('.v-price').addEventListener('input', refreshChip);
+    group.querySelector('.v-compare').addEventListener('input', refreshChip);
     group.querySelector('.c-remove').addEventListener('click', function () { group.remove(); });
     return group;
   }
@@ -339,46 +283,37 @@
       if (error) return;
       var name = group.querySelector('.c-name').value.trim();
       if (!name) { error = 'Every color needs a name.'; return; }
-      var variants = [];
-      var sizes = {};
-      group.querySelectorAll('.prod-variant-row').forEach(function (row) {
-        if (error) return;
-        var length = row.querySelector('.v-length').value.trim();
-        var body = row.querySelector('.v-body').value.trim();
-        var qty = row.querySelector('.v-qty').value;
-        var price = row.querySelector('.v-price').value;
-        var compare = row.querySelector('.v-compare').value.trim();
-        var idEl = row.querySelector('.v-id');
-        if (!body) { error = 'Every row under “' + name + '” needs a body size.'; return; }
-        var size = length ? (length + ' · ' + body) : body;
-        if (sizes[size.toLowerCase()]) { error = '“' + name + '” has a duplicate “' + size + '”.'; return; }
-        sizes[size.toLowerCase()] = true;
-        var p = parseFloat(price);
-        if (!(p > 0)) { error = 'Price for “' + name + ' / ' + size + '” must be greater than zero.'; return; }
-        if (compare) {
-          var c = parseFloat(compare);
-          if (!(c < p)) { error = 'Discount for “' + name + ' / ' + size + '” must be lower than price.'; return; }
-        }
-        var q = parseInt(qty, 10);
-        if (isNaN(q) || q < 0) { error = 'Quantity must be zero or more.'; return; }
-        variants.push({
-          id: idEl ? parseInt(idEl.value, 10) : null,
-          size: size,
-          stock_quantity: q,
-          price: price,
-          compare_at_price: compare || null
-        });
-      });
-      if (!variants.length) { error = '“' + name + '” needs at least one size.'; return; }
-      var idEl = group.querySelector('.c-id');
-      colors.push({
+      var qty = group.querySelector('.v-qty').value.trim();
+      var price = group.querySelector('.v-price').value;
+      var compare = group.querySelector('.v-compare').value.trim();
+      var idEl = group.querySelector('.v-id');
+      var p = parseFloat(price);
+      if (!(p > 0)) { error = 'Price for “' + name + '” must be greater than zero.'; return; }
+      if (compare) {
+        var c = parseFloat(compare);
+        if (!(c < p)) { error = 'Discount for “' + name + '” must be lower than the price.'; return; }
+      }
+      var stock = null;
+      if (qty !== '') {
+        stock = parseInt(qty, 10);
+        if (isNaN(stock) || stock < 0) { error = 'Quantity must be a whole number, or left empty.'; return; }
+      }
+      var variants = [{
         id: idEl ? parseInt(idEl.value, 10) : null,
+        size: 'standard',
+        stock_quantity: stock,
+        price: price,
+        compare_at_price: compare || null
+      }];
+      var colorIdEl = group.querySelector('.c-id');
+      colors.push({
+        id: colorIdEl ? parseInt(colorIdEl.value, 10) : null,
         color_name: name,
         color_hex: group.querySelector('.c-hex').value,
         variants: variants
       });
     });
-    if (!colors.length && !error) error = 'Add at least one color with a size.';
+    if (!colors.length && !error) error = 'Add at least one color.';
     return { colors: colors, error: error };
   }
 

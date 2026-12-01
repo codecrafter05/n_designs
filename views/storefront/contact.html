@@ -1,0 +1,44 @@
+{% extends "storefront/base.html" %}
+{% set nav_variant = "solid" %}
+
+{% block title %}Contact Us — By N Designs{% endblock %}
+
+{% block page_css %}<link rel="stylesheet" href="/static/css/pages/contact.css">{% endblock %}
+
+{% block content %}
+<div class="wrap contact-page">
+  <nav class="breadcrumb" style="padding-top:0;">
+    <a href="/">Home</a><span class="sep">/</span>
+    <span>Contact</span>
+  </nav>
+
+  <div class="contact-hero{% if not contact.image_url %} is-text{% endif %}">
+    {% if contact.image_url %}
+    <img class="ph" src="{{ contact.image_url }}" alt="">
+    {% endif %}
+    <div>
+      <span class="eyebrow">Studio</span>
+      <h1>{{ contact.heading }}</h1>
+      {% for para in contact.paragraphs %}
+      <p>{% for line in para %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if contact.channels %}
+  <ul class="contact-channels">
+    {% for channel in contact.channels %}
+    <li>
+      <a href="{{ channel.href }}"{% if channel.external %} target="_blank" rel="noopener"{% endif %}>
+        <span class="k">{{ channel.label }}</span>
+        <span class="v">{{ channel.display }}</span>
+        <span class="arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endblock %}

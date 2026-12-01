@@ -11,6 +11,7 @@ from app.core.customer_auth import get_current_customer
 from app.core.database import get_db
 from app.core.discounts import GENERIC_INVALID, cart_pricing, find_code, is_usable
 from app.core.measurements import normalize_inches, save_customer_measurement, size_label
+from app.core.sizes import is_fixed_chest, is_fixed_length, tracks_stock
 from app.models.cart import Cart, CartItem
 from app.models.product import Product, ProductColor, ProductVariant
 
@@ -144,18 +145,25 @@ def cart_add(body: AddIn, request: Request, db: Session = Depends(get_db)):
         return _error("This piece is no longer available.")
     if not variant.color.product.is_active:
         return _error("This piece is no longer available.")
-    if variant.stock_quantity <= 0:
-        return _error("This size is out of stock.")
+    if tracks_stock(variant.stock_quantity) and variant.stock_quantity <= 0:
+        return _error("This piece is out of stock.")
 
     is_custom = bool(body.is_custom)
-    custom_length = normalize_inches(body.custom_length) if is_custom else None
-    custom_chest = normalize_inches(body.custom_chest) if is_custom else None
     line_comment = _norm_comment(body.line_comment)
     save_measurement = bool(body.save_measurement) if is_custom else False
 
     if is_custom:
+        custom_length = normalize_inches(body.custom_length)
+        custom_chest = normalize_inches(body.custom_chest)
         if not custom_length or not custom_chest:
             return _error("Please enter Item Length and Chest for a custom size.")
+        custom_length = custom_length[:50]
+        custom_chest = custom_chest[:50]
+    else:
+        custom_length = normalize_inches(body.custom_length)
+        custom_chest = (body.custom_chest or "").strip()
+        if not is_fixed_length(custom_length) or not is_fixed_chest(custom_chest):
+            return _error("Choose a length and a chest size.")
         custom_length = custom_length[:50]
         custom_chest = custom_chest[:50]
 
@@ -176,11 +184,11 @@ def cart_add(body: AddIn, request: Request, db: Session = Depends(get_db)):
         None,
     )
     new_qty = (existing.quantity if existing else 0) + qty
-    if new_qty > variant.stock_quantity:
+    if tracks_stock(variant.stock_quantity) and new_qty > variant.stock_quantity:
         left = variant.stock_quantity - (existing.quantity if existing else 0)
         if left <= 0:
-            return _error("You already have all remaining stock of this size in your bag.")
-        return _error(f"Only {left} left in this size.")
+            return _error("You already have all remaining stock of this color in your bag.")
+        return _error(f"Only {left} left in this color.")
 
     if existing:
         existing.quantity = new_qty
@@ -245,9 +253,11 @@ def cart_update(body: UpdateIn, request: Request, db: Session = Depends(get_db))
         return _json(cart, token, needs_cookie)
 
     variant = item.variant
-    if variant is None or body.quantity > variant.stock_quantity:
-        stock = variant.stock_quantity if variant else 0
-        return _error(f"Only {stock} left in this size.")
+    if variant is None or (
+        tracks_stock(variant.stock_quantity) and body.quantity > variant.stock_quantity
+    ):
+        stock = variant.stock_quantity if variant and variant.stock_quantity is not None else 0
+        return _error(f"Only {stock} left in this color.")
     item.quantity = body.quantity
     _touch(cart)
     db.commit()

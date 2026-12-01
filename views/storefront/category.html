@@ -4,11 +4,11 @@
 
 {% block title %}{{ category.name if category else 'Categories' }} — By N Designs{% endblock %}
 
-{% block page_css %}<link rel="stylesheet" href="/static/css/pages/category.css">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="/static/css/pages/category.css?v=20261201">{% endblock %}
 
 {% block content %}
 {% if category %}
-<div class="wrap">
+<div class="wrap catalog-page">
   <nav class="breadcrumb" style="padding-top:0;">
     <a href="/">Home</a><span class="sep">/</span>
     <a href="/categories">Categories</a><span class="sep">/</span>
@@ -19,7 +19,6 @@
     <h1>{{ category.name }}</h1>
     <p>Choose a collection to see every size and colourway.</p>
   </div>
-</div>
 
 {% if subcategories %}
 <div class="sub-grid">
@@ -35,13 +34,14 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="wrap cat-empty">
+<div class="cat-empty">
   <p>No subcategories yet.</p>
 </div>
 {% endif %}
+</div>
 
 {% else %}
-<div class="wrap">
+<div class="wrap catalog-page">
   <nav class="breadcrumb" style="padding-top:0;">
     <a href="/">Home</a><span class="sep">/</span>
     <span>Categories</span>
@@ -51,7 +51,6 @@
     <h1>Categories</h1>
     <p>Browse the collections.</p>
   </div>
-</div>
 
 {% if top_categories %}
 <div class="sub-grid">
@@ -70,9 +69,10 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="wrap cat-empty">
+<div class="cat-empty">
   <p>No categories yet.</p>
 </div>
 {% endif %}
+</div>
 {% endif %}
 {% endblock %}

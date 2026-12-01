@@ -11,10 +11,21 @@ from app.models.site import (
     SETTINGS_ROW_ID,
     AboutStripImage,
     AboutValue,
+    ContactLink,
     HeroSlide,
     LegalPage,
     SiteSettings,
 )
+
+CONTACT_KINDS = ("phone", "email", "whatsapp", "instagram", "link")
+CONTACT_KIND_LABELS = {
+    "phone": "Phone",
+    "email": "Email",
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram",
+    "link": "Link",
+}
+_INSTAGRAM_URL = "https://www.instagram.com/n.designs.bh"
 
 
 def get_site_settings(db: Session) -> SiteSettings | None:
@@ -75,6 +86,95 @@ def about_strip_images(db: Session) -> list[AboutStripImage]:
         .order_by(AboutStripImage.sort_order, AboutStripImage.id)
         .all()
     )
+
+
+def contact_links(db: Session) -> list[ContactLink]:
+    return (
+        db.query(ContactLink)
+        .order_by(ContactLink.sort_order, ContactLink.id)
+        .all()
+    )
+
+
+def _digits(value: str) -> str:
+    return "".join(char for char in value if char.isdigit())
+
+
+def _instagram_href(value: str) -> tuple[str, str] | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    low = raw.lower()
+    if low.startswith(("http://", "https://")):
+        handle = raw.rstrip("/").rsplit("/", 1)[-1].split("?")[0]
+        display = f"@{handle}" if handle and " " not in handle else raw
+        return raw, display
+    handle = raw[1:] if raw.startswith("@") else raw
+    handle = handle.strip().strip("/")
+    if not handle or " " in handle or "/" in handle:
+        return None
+    return f"https://instagram.com/{handle}", f"@{handle}"
+
+
+def present_contact_link(kind: str, label: str, value: str) -> dict | None:
+    kind = (kind or "").strip().lower()
+    value = (value or "").strip()
+    if kind not in CONTACT_KINDS or not value:
+        return None
+    label = (label or "").strip() or CONTACT_KIND_LABELS[kind]
+    href = None
+    display = value
+    external = kind in {"whatsapp", "instagram", "link"}
+    if kind == "phone":
+        digits = _digits(value)
+        if len(digits) < 6:
+            return None
+        href = f"tel:+{digits}"
+        external = False
+    elif kind == "email":
+        if "@" not in value or " " in value:
+            return None
+        href = f"mailto:{value}"
+        external = False
+    elif kind == "whatsapp":
+        digits = _digits(value)
+        if len(digits) < 6:
+            return None
+        href = f"https://wa.me/{digits}"
+    elif kind == "instagram":
+        parsed = _instagram_href(value)
+        if parsed is None:
+            return None
+        href, display = parsed
+    else:
+        if not value.lower().startswith(("http://", "https://")):
+            return None
+        href = value
+    return {
+        "kind": kind,
+        "label": label,
+        "value": value,
+        "display": display,
+        "href": href,
+        "external": external,
+    }
+
+
+def contact_page(db: Session) -> dict:
+    site = get_site_settings(db)
+    channels = []
+    for row in contact_links(db):
+        presented = present_contact_link(row.kind, row.label, row.value)
+        if presented:
+            channels.append(presented)
+    heading = ((site.contact_heading if site else None) or "").strip() or "Contact Us"
+    body = (site.contact_body if site else None) or ""
+    return {
+        "heading": heading,
+        "paragraphs": split_paragraphs(body),
+        "image_url": site.contact_image_url if site else None,
+        "channels": channels,
+    }
 
 
 def split_lines(text: str | None) -> list[str]:

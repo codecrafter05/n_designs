@@ -3,7 +3,7 @@
 
 {% block title %}{{ product.name }} — By N Designs{% endblock %}
 
-{% block page_css %}<link rel="stylesheet" href="/static/css/pages/product.css">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="/static/css/pages/product.css?v=20261201c">{% endblock %}
 
 {% block content %}
 <div class="wrap">
@@ -58,8 +58,8 @@
         <div class="sizes" id="sizes"></div>
         <div class="fit-fields" id="fitFields" hidden>
           <select class="fit-select" id="lengthSelect" aria-label="Length"></select>
-          <label class="fit-body-label" for="bodySelect" id="bodyLabel">Body size</label>
-          <select class="fit-select" id="bodySelect" aria-label="Body size"></select>
+          <label class="fit-body-label" for="bodySelect" id="bodyLabel">Chest size</label>
+          <select class="fit-select" id="bodySelect" aria-label="Chest size"></select>
         </div>
         <div class="custom-size" id="customSize" hidden>
           <div class="custom-size-grid">
@@ -87,13 +87,9 @@
 
       <div class="pdp-actions">
         <button class="btn btn-primary btn-block" type="button" id="addToBag" disabled>Add to Bag</button>
-        <a class="btn btn-ghost btn-block" href="{{ whatsapp_url }}" target="_blank" rel="noopener">Ask About This Piece</a>
       </div>
       {% else %}
       <p class="pdp-unavailable">Currently unavailable</p>
-      <div class="pdp-actions">
-        <a class="btn btn-ghost btn-block" href="{{ whatsapp_url }}" target="_blank" rel="noopener">Ask About This Piece</a>
-      </div>
       {% endif %}
 
       <div class="pdp-note">
@@ -165,53 +161,33 @@
   var mode = 'standard';
   var addBtn = document.getElementById('addToBag');
 
-  function firstInStock(variants) {
-    for (var i = 0; i < variants.length; i++) {
-      if (variants[i].stock > 0) return i;
-    }
-    return 0;
+  function canBuy(offer) {
+    return !!(offer && (offer.stock === null || offer.stock > 0));
   }
 
-  function firstStockedVariant(variants) {
-    var idx = firstInStock(variants);
-    return variants[idx] || null;
-  }
-
-  function renderPrice(variant) {
-    if (!variant) {
+  function renderPrice(offer) {
+    if (!offer) {
       priceEl.innerHTML = '';
       return;
     }
-    if (variant.was_label) {
-      priceEl.innerHTML = variant.current_label + ' <span class="was">' + variant.was_label + '</span>';
+    if (offer.was_label) {
+      priceEl.innerHTML = offer.current_label + ' <span class="was">' + offer.was_label + '</span>';
     } else {
-      priceEl.textContent = variant.current_label;
+      priceEl.textContent = offer.current_label;
     }
   }
 
-  function currentVariants() {
+  function currentOffer() {
     var color = CATALOG.colors[colorIndex];
-    return color && color.variants ? color.variants : [];
-  }
-
-  function usesFit(variants) {
-    return variants.length > 0 && variants.every(function (variant) { return variant.length; });
+    return color && color.offer ? color.offer : null;
   }
 
   function isCustomMode() {
     return mode === 'custom' || mode === 'saved';
   }
 
-  function selectedVariant() {
-    var variants = currentVariants();
-    if (isCustomMode()) return firstStockedVariant(variants);
-    if (usesFit(variants)) {
-      for (var i = 0; i < variants.length; i++) {
-        if (variants[i].length === chosenLength && variants[i].body === chosenBody) return variants[i];
-      }
-      return null;
-    }
-    return variants[sizeIndex] || null;
+  function selectedOffer() {
+    return currentOffer();
   }
 
   function fillSelect(select, values, selected, labelFor) {
@@ -240,8 +216,8 @@
 
   function syncAddButton() {
     if (!addBtn) return;
-    var selected = selectedVariant();
-    if (!(selected && selected.stock > 0)) {
+    var selected = selectedOffer();
+    if (!canBuy(selected)) {
       addBtn.disabled = true;
       return;
     }
@@ -251,29 +227,39 @@
       addBtn.disabled = !(length && chest);
       return;
     }
-    addBtn.disabled = false;
+    addBtn.disabled = !(chosenLength && chosenBody);
   }
 
-  function renderFit(variants) {
+  function renderFit() {
+    var lengths = CATALOG.lengths || [];
+    var chests = CATALOG.chests || [];
+    var offer = currentOffer();
     sizesEl.hidden = true;
     sizesEl.innerHTML = '';
     fitFields.hidden = false;
-    var lengths = [];
-    variants.forEach(function (variant) {
-      if (lengths.indexOf(variant.length) === -1) lengths.push(variant.length);
-    });
-    var options = ['__custom__'].concat(lengths);
-    (SAVED || []).forEach(function (row) {
-      options.push('__saved__:' + row.id);
-    });
+    if (!offer) {
+      fitFields.hidden = true;
+      sizeLabel.textContent = 'Size';
+      sizesEl.hidden = false;
+      sizesEl.innerHTML = '<p class="pdp-unavailable">Currently unavailable</p>';
+      renderPrice(null);
+      syncAddButton();
+      return;
+    }
     if (mode === 'custom') chosenLength = '__custom__';
-    else if (mode === 'saved' && chosenLength.indexOf('__saved__:') !== 0) chosenLength = options[0];
-    else if (lengths.indexOf(chosenLength) === -1 && chosenLength.indexOf('__saved__:') !== 0 && chosenLength !== '__custom__') {
-      var start = variants[firstInStock(variants)];
-      chosenLength = start ? start.length : lengths[0];
+    else if (mode === 'saved' && String(chosenLength).indexOf('__saved__:') !== 0) {
+      chosenLength = '';
+      mode = 'standard';
+    } else if (chosenLength && lengths.indexOf(chosenLength) === -1 && chosenLength !== '__custom__' && String(chosenLength).indexOf('__saved__:') !== 0) {
+      chosenLength = '';
       mode = 'standard';
     }
     lengthSelect.innerHTML = '';
+    var lengthPrompt = document.createElement('option');
+    lengthPrompt.value = '';
+    lengthPrompt.textContent = 'Select';
+    if (!chosenLength) lengthPrompt.selected = true;
+    lengthSelect.appendChild(lengthPrompt);
     var customOpt = document.createElement('option');
     customOpt.value = '__custom__';
     customOpt.textContent = 'Custom';
@@ -293,12 +279,13 @@
       if (value === chosenLength) option.selected = true;
       lengthSelect.appendChild(option);
     });
+    lengthSelect.classList.toggle('is-empty', !chosenLength);
 
     if (chosenLength === '__custom__') {
       mode = 'custom';
       syncCustomFields();
       sizeLabel.textContent = 'Size — Custom';
-      renderPrice(firstStockedVariant(variants));
+      renderPrice(offer);
       return;
     }
     if (String(chosenLength).indexOf('__saved__:') === 0) {
@@ -312,123 +299,34 @@
       }
       syncCustomFields();
       sizeLabel.textContent = 'Size — Saved';
-      renderPrice(firstStockedVariant(variants));
+      renderPrice(offer);
       return;
     }
 
     mode = 'standard';
     syncCustomFields();
-    var bodies = variants.filter(function (variant) { return variant.length === chosenLength; });
-    var bodyValues = bodies.map(function (variant) { return variant.body; });
-    if (bodyValues.indexOf(chosenBody) === -1) {
-      var inStock = null;
-      for (var i = 0; i < bodies.length; i++) {
-        if (bodies[i].stock > 0) { inStock = bodies[i]; break; }
-      }
-      chosenBody = (inStock || bodies[0] || {}).body || '';
-    }
+    if (chosenBody && chests.indexOf(chosenBody) === -1) chosenBody = '';
     bodySelect.innerHTML = '';
-    bodies.forEach(function (variant) {
+    var chestPrompt = document.createElement('option');
+    chestPrompt.value = '';
+    chestPrompt.textContent = 'Select';
+    if (!chosenBody) chestPrompt.selected = true;
+    bodySelect.appendChild(chestPrompt);
+    chests.forEach(function (value) {
       var option = document.createElement('option');
-      option.value = variant.body;
-      option.textContent = variant.stock > 0 ? variant.body : variant.body + ' — Out of stock';
-      option.disabled = variant.stock <= 0;
-      if (variant.body === chosenBody) option.selected = true;
+      option.value = value;
+      option.textContent = value;
+      if (value === chosenBody) option.selected = true;
       bodySelect.appendChild(option);
     });
-    var selected = selectedVariant();
     sizeLabel.textContent = 'Length';
-    renderPrice(selected);
+    bodySelect.classList.toggle('is-empty', !chosenBody);
+    renderPrice(offer);
     syncAddButton();
   }
 
   function renderSizes() {
-    var color = CATALOG.colors[colorIndex];
-    if (!color) return;
-    var variants = color.variants || [];
-    if (usesFit(variants)) {
-      renderFit(variants);
-      return;
-    }
-    fitFields.hidden = true;
-    sizesEl.hidden = false;
-    sizesEl.innerHTML = '';
-    if (!variants.length) {
-      sizeLabel.textContent = 'Size';
-      sizesEl.innerHTML = '<p class="pdp-unavailable">No sizes for this colour</p>';
-      mode = 'standard';
-      syncCustomFields();
-      renderPrice(null);
-      return;
-    }
-    if (sizeIndex >= variants.length) sizeIndex = firstInStock(variants);
-
-    var customPill = document.createElement('span');
-    customPill.className = 'size-pill' + (mode === 'custom' ? ' is-active' : '');
-    customPill.textContent = 'Custom';
-    customPill.addEventListener('click', function () {
-      mode = 'custom';
-      renderSizes();
-    });
-    sizesEl.appendChild(customPill);
-
-    (SAVED || []).forEach(function (row) {
-      var pill = document.createElement('span');
-      var active = mode === 'saved' && chosenLength === '__saved__:' + row.id;
-      pill.className = 'size-pill' + (active ? ' is-active' : '');
-      pill.textContent = 'Saved ' + row.length + '/' + row.chest;
-      pill.title = row.label;
-      pill.addEventListener('click', function () {
-        mode = 'saved';
-        chosenLength = '__saved__:' + row.id;
-        if (customLength) customLength.value = row.length;
-        if (customChest) customChest.value = row.chest;
-        if (saveMeasurement) saveMeasurement.checked = false;
-        renderSizes();
-      });
-      sizesEl.appendChild(pill);
-    });
-
-    variants.forEach(function (variant, i) {
-      var pill = document.createElement('span');
-      pill.className = 'size-pill';
-      pill.textContent = variant.size;
-      if (variant.stock <= 0) {
-        pill.classList.add('is-out');
-        pill.title = 'Out of Stock';
-      } else if (mode === 'standard' && i === sizeIndex) {
-        pill.classList.add('is-active');
-      }
-      if (variant.stock > 0) {
-        pill.addEventListener('click', function () {
-          mode = 'standard';
-          sizeIndex = i;
-          renderSizes();
-        });
-      }
-      sizesEl.appendChild(pill);
-    });
-
-    if (mode === 'custom' || mode === 'saved') {
-      if (mode === 'saved') {
-        var sid = String(chosenLength).split(':')[1];
-        var savedRow = (SAVED || []).filter(function (row) { return String(row.id) === String(sid); })[0];
-        if (savedRow) {
-          if (customLength) customLength.value = savedRow.length;
-          if (customChest) customChest.value = savedRow.chest;
-        }
-      }
-      syncCustomFields();
-      sizeLabel.textContent = mode === 'custom' ? 'Size — Custom' : 'Size — Saved';
-      renderPrice(firstStockedVariant(variants));
-      return;
-    }
-
-    syncCustomFields();
-    var selected = variants[sizeIndex];
-    sizeLabel.textContent = selected ? 'Size — ' + selected.size : 'Size — Select';
-    renderPrice(selected);
-    syncAddButton();
+    renderFit();
   }
 
   function renderSwatches() {
@@ -441,10 +339,6 @@
       swatch.title = color.name;
       swatch.addEventListener('click', function () {
         colorIndex = i;
-        sizeIndex = firstInStock(color.variants || []);
-        chosenLength = '';
-        chosenBody = '';
-        mode = 'standard';
         renderSwatches();
         renderSizes();
       });
@@ -457,7 +351,6 @@
   if (lengthSelect) {
     lengthSelect.addEventListener('change', function () {
       chosenLength = lengthSelect.value;
-      chosenBody = '';
       if (chosenLength === '__custom__') mode = 'custom';
       else if (String(chosenLength).indexOf('__saved__:') === 0) mode = 'saved';
       else mode = 'standard';
@@ -474,7 +367,6 @@
   if (customChest) customChest.addEventListener('input', syncAddButton);
 
   if (CATALOG.colors && CATALOG.colors.length) {
-    sizeIndex = firstInStock(CATALOG.colors[0].variants || []);
     renderSwatches();
     renderSizes();
   }
@@ -509,14 +401,15 @@
 
   if (addBtn) {
     addBtn.addEventListener('click', function () {
-      var variant = selectedVariant();
-      if (!variant || variant.stock <= 0) return;
+      var offer = selectedOffer();
+      if (!canBuy(offer)) return;
+      if (!isCustomMode() && (!chosenLength || !chosenBody)) return;
       var payload = {
-        product_variant_id: variant.id,
+        product_variant_id: offer.id,
         quantity: 1,
         is_custom: false,
-        custom_length: '',
-        custom_chest: '',
+        custom_length: chosenLength,
+        custom_chest: chosenBody,
         line_comment: (lineComment && lineComment.value || '').trim(),
         save_measurement: false
       };

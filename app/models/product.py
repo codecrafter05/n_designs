@@ -111,16 +111,16 @@ class ProductImage(Base):
 
 
 class ProductVariant(Base):
-    """Sellable SKU. Out of stock = stock_quantity 0; the row stays visible.
+    """Sellable offer for one color. Customers pick a fixed length and chest;
+    those choices are stored on the cart line, not as separate rows.
 
-    `price` is the regular/normal price. `compare_at_price` is the optional
-    discounted selling price (column name kept; UI label is "Discount").
-    A variant is on sale when compare_at_price IS NOT NULL AND
-    compare_at_price < price. Computed at query time — never stored separately.
+    The row with size "standard" is the color's price, discount, and optional
+    quantity. stock_quantity NULL means made to order (no stock limit).
+    0 means none left.
 
-    When on sale, compare_at_price is the payable price and price is the
-    original shown struck through. When compare_at_price is empty, price
-    is the payable price.
+    `price` is the regular price. `compare_at_price` is the optional
+    discounted selling price (UI label is "Discount"). A variant is on sale
+    when compare_at_price IS NOT NULL AND compare_at_price < price.
     """
 
     __tablename__ = "product_variants"
@@ -135,7 +135,7 @@ class ProductVariant(Base):
         index=True,
     )
     size: Mapped[str] = mapped_column(String(50), nullable=False)
-    stock_quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    stock_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     price: Mapped[float] = mapped_column(Numeric(12, 3), nullable=False)
     compare_at_price: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
 

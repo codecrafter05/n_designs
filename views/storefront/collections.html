@@ -4,7 +4,7 @@
 
 {% block title %}Collections — By N Designs{% endblock %}
 
-{% block page_css %}<link rel="stylesheet" href="/static/css/pages/category.css">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="/static/css/pages/category.css?v=20261201">{% endblock %}
 
 {% block content %}
 <div class="wrap">
@@ -30,7 +30,6 @@
       </div>
       <a href="/categories/{{ parent.slug }}" class="text-link">Shop {{ parent.name }} →</a>
     </div>
-  </div>
   <div class="sub-grid">
     {% for category in children %}
     <a href="/products/{{ category.slug }}" class="sub-card">
@@ -45,6 +44,7 @@
       </div>
     </a>
     {% endfor %}
+  </div>
   </div>
 </section>
 {% endfor %}
