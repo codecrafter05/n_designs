@@ -299,7 +299,6 @@ def _sync_inventory(db: Session, product: Product, colors_data: list[dict]) -> D
         if keep is None:
             keep = ProductVariant(product_color_id=color.id)
             db.add(keep)
-            db.flush()
         keep.size = STANDARD_SIZE
         keep.stock_quantity = item["stock_quantity"]
         keep.price = item["price"]
