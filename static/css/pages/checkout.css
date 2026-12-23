@@ -21,6 +21,28 @@ legend{
   border:1px solid var(--line);background:var(--white);padding:13px 14px;font:inherit;font-size:13.5px;color:var(--ink);
 }
 .field input:focus,.field select:focus{border-color:var(--ink);}
+.city-field{position:relative;}
+.city-trigger{
+  width:100%;border:1px solid var(--line);background:var(--white);padding:13px 36px 13px 14px;
+  font:inherit;font-size:13.5px;color:var(--ink);text-align:left;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ink-45) 50%),linear-gradient(135deg,var(--ink-45) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat;
+}
+.city-trigger.is-empty{color:var(--ink-45);}
+.city-trigger:focus,.city-field.is-open .city-trigger{border-color:var(--ink);}
+.city-panel{
+  position:absolute;z-index:30;top:calc(100% + 4px);left:0;right:0;
+  background:var(--white);border:1px solid var(--ink);padding:8px;
+}
+.city-panel input{width:100%;margin-bottom:8px;}
+.city-list{max-height:240px;overflow:auto;}
+.city-option,.city-empty{
+  display:block;width:100%;text-align:left;border:0;background:transparent;
+  padding:8px 10px;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer;
+}
+.city-option:hover,.city-option.is-active{background:var(--paper);}
+.city-empty{color:var(--ink-45);cursor:default;}
 .field .phone-join select,
 .field .phone-join input{
   border:0;background:transparent;box-shadow:none;

@@ -3,7 +3,7 @@
 
 {% block title %}Checkout — By N Designs{% endblock %}
 
-{% block page_css %}<link rel="stylesheet" href="/static/css/pages/checkout.css">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="/static/css/pages/checkout.css?v=20261201d">{% endblock %}
 
 {% block content %}
 <div class="wrap">
@@ -50,16 +50,6 @@
           </div>
         </div>
         <div class="field-row">
-          <div class="field full">
-            <label for="addr">Address</label>
-            <input id="addr" name="address" type="text" required value="{{ form.address }}">
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="city">City</label>
-            <input id="city" name="city" type="text" required value="{{ form.city }}">
-          </div>
           <div class="field">
             <label for="country">Country</label>
             <select id="country" name="country" required>
@@ -68,11 +58,30 @@
               {% endfor %}
             </select>
           </div>
+          <div class="field">
+            <label for="citySearch">City</label>
+            <div class="city-field" id="cityField">
+              <button type="button" class="city-trigger is-empty" id="cityTrigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="cityLabel">Select</span>
+              </button>
+              <input type="hidden" name="city" id="city" value="{{ form.city }}">
+              <div class="city-panel" id="cityPanel" hidden>
+                <input id="citySearch" type="text" placeholder="Search" autocomplete="off" aria-label="Search cities">
+                <div class="city-list" id="cityList" role="listbox"></div>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="field-row">
           {% with phone=form.phone, phone_required=true %}
           {% include "storefront/components/phone_input.html" %}
           {% endwith %}
+        </div>
+        <div class="field-row">
+          <div class="field full">
+            <label for="addr">Address</label>
+            <input id="addr" name="address" type="text" required value="{{ form.address }}">
+          </div>
         </div>
       </fieldset>
 
@@ -272,6 +281,11 @@
         e.preventDefault();
         return;
       }
+      if (cityInput && !cityInput.value) {
+        e.preventDefault();
+        if (window.showStorefrontToast) window.showStorefrontToast('Please select a city.');
+        return;
+      }
       if (!form.checkValidity()) return;
       if (!loggedIn && !guestAck) {
         var value = emailKey();
@@ -383,8 +397,130 @@
       .catch(function () {});
   }
 
+  var cityField = document.getElementById('cityField');
+  var cityTrigger = document.getElementById('cityTrigger');
+  var cityLabel = document.getElementById('cityLabel');
+  var cityInput = document.getElementById('city');
+  var cityPanel = document.getElementById('cityPanel');
+  var citySearch = document.getElementById('citySearch');
+  var cityList = document.getElementById('cityList');
+  var cityOptions = [];
+  var cityReq = 0;
+  var CITY_LIMIT = 400;
+
+  function setCity(value) {
+    if (cityInput) cityInput.value = value || '';
+    if (cityLabel) cityLabel.textContent = value || 'Select';
+    if (cityTrigger) cityTrigger.classList.toggle('is-empty', !value);
+  }
+
+  function closeCityPanel() {
+    if (!cityPanel || !cityTrigger) return;
+    cityPanel.hidden = true;
+    cityTrigger.setAttribute('aria-expanded', 'false');
+    if (cityField) cityField.classList.remove('is-open');
+  }
+
+  function renderCities(query) {
+    if (!cityList) return;
+    var needle = (query || '').trim().toLowerCase();
+    var matches = !needle
+      ? cityOptions
+      : cityOptions.filter(function (name) { return name.toLowerCase().indexOf(needle) !== -1; });
+    cityList.innerHTML = '';
+    if (!cityOptions.length) {
+      cityList.innerHTML = '<div class="city-empty">No cities for this country</div>';
+      return;
+    }
+    if (!matches.length) {
+      cityList.innerHTML = '<div class="city-empty">No matches</div>';
+      return;
+    }
+    var shown = matches.length > CITY_LIMIT ? matches.slice(0, 80) : matches;
+    shown.forEach(function (name) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'city-option' + (cityInput && cityInput.value === name ? ' is-active' : '');
+      button.textContent = name;
+      button.setAttribute('role', 'option');
+      button.addEventListener('click', function () {
+        setCity(name);
+        closeCityPanel();
+        if (form) form.dispatchEvent(new Event('change'));
+      });
+      cityList.appendChild(button);
+    });
+    if (matches.length > shown.length) {
+      var more = document.createElement('div');
+      more.className = 'city-empty';
+      more.textContent = 'Type to narrow ' + matches.length + ' cities';
+      cityList.appendChild(more);
+    }
+  }
+
+  function loadCities(country, preferred) {
+    var wanted = (preferred || '').trim();
+    var id = ++cityReq;
+    cityOptions = [];
+    setCity('');
+    if (cityLabel) cityLabel.textContent = 'Loading…';
+    if (cityTrigger) cityTrigger.disabled = true;
+    closeCityPanel();
+    fetch('/checkout/cities?country=' + encodeURIComponent(country || ''))
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (id !== cityReq) return;
+        cityOptions = (data && data.cities) || [];
+        if (cityTrigger) cityTrigger.disabled = false;
+        var match = '';
+        if (wanted) {
+          var key = wanted.toLowerCase();
+          for (var i = 0; i < cityOptions.length; i++) {
+            if (cityOptions[i].toLowerCase() === key) { match = cityOptions[i]; break; }
+          }
+        }
+        setCity(match);
+        renderCities('');
+      })
+      .catch(function () {
+        if (id !== cityReq) return;
+        cityOptions = [];
+        if (cityTrigger) cityTrigger.disabled = false;
+        setCity('');
+      });
+  }
+
+  if (cityTrigger && cityPanel) {
+    cityTrigger.addEventListener('click', function () {
+      var open = cityPanel.hidden;
+      if (!open) { closeCityPanel(); return; }
+      cityPanel.hidden = false;
+      cityTrigger.setAttribute('aria-expanded', 'true');
+      if (cityField) cityField.classList.add('is-open');
+      if (citySearch) {
+        citySearch.value = '';
+        renderCities('');
+        citySearch.focus();
+      }
+    });
+  }
+  if (citySearch) {
+    citySearch.addEventListener('input', function () { renderCities(citySearch.value); });
+    citySearch.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeCityPanel();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    if (!cityField || cityField.contains(e.target)) return;
+    closeCityPanel();
+  });
+
   if (countrySelect) {
-    countrySelect.addEventListener('change', refreshShipping);
+    countrySelect.addEventListener('change', function () {
+      refreshShipping();
+      loadCities(countrySelect.value, '');
+    });
+    loadCities(countrySelect.value, cityInput ? cityInput.value : '');
   }
 
   var DRAFT_KEY = 'nd_checkout_draft';
@@ -432,6 +568,7 @@
   function restoreDraft(data) {
     if (!form || !data) return;
     DRAFT_FIELDS.forEach(function (name) {
+      if (name === 'city') return;
       var el = form.elements[name];
       if (!el || data[name] == null) return;
       if (name === 'country') {
@@ -447,7 +584,8 @@
       group.dispatchEvent(new Event('nd-phone-refresh'));
     }
     if (countrySelect) {
-      countrySelect.dispatchEvent(new Event('change'));
+      refreshShipping();
+      loadCities(countrySelect.value, data.city || '');
     }
   }
 

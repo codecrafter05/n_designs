@@ -53,6 +53,7 @@ from app.core.site_content import (
     split_lines,
     split_paragraphs,
 )
+from app.core.cities import canonical_city, cities_for
 from app.core.shipping import (
     ShippingUnavailable,
     calculate_shipping,
@@ -869,6 +870,14 @@ def checkout_shipping(request: Request, country: str = "", db: Session = Depends
     )
 
 
+@router.get("/checkout/cities", include_in_schema=False)
+def checkout_cities(country: str = "", db: Session = Depends(get_db)):
+    name = canonical_country_name(db, country)
+    if name is None:
+        return JSONResponse({"cities": []})
+    return JSONResponse({"cities": cities_for(name)})
+
+
 @router.get("/checkout/check-email", include_in_schema=False)
 def checkout_check_email(email: str = "", db: Session = Depends(get_db)):
     email_key = email.strip().lower()
@@ -962,6 +971,10 @@ def storefront_checkout_submit(
     if chosen is None:
         return fail("Please select a country we ship to.")
     form["country"] = chosen
+    chosen_city = canonical_city(chosen, form["city"])
+    if chosen_city is None:
+        return fail("Please select a city.")
+    form["city"] = chosen_city
 
     cart, _, _ = get_or_create_cart(db, request)
     lines, _subtotal = _cart_lines(cart)
